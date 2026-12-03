@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
 
@@ -12,6 +13,9 @@ def pg():
     url = os.getenv("LOGIFLOW_TEST_POSTGRES_URL")
     if not url:
         pytest.skip("PostgreSQL isolado não configurado")
+    destino = make_url(url)
+    if destino.host not in {'localhost', '127.0.0.1', '::1'} or destino.database != 'logiflow_ci':
+        pytest.fail('Teste permitido apenas no banco local descartável logiflow_ci')
     engine = create_engine(url)
     yield engine
     engine.dispose()
@@ -37,6 +41,9 @@ def test_runtime_sem_ddl_e_com_acesso_a_dados(pg):
         assert db.execute(text("SELECT count(*) FROM public.sessoes")).scalar_one() >= 0
         assert db.execute(text("SELECT count(*) FROM public.alembic_version")).scalar_one() == 1
         assert not db.execute(text("SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user")).scalar_one()
+        usuario_id = db.execute(text("INSERT INTO public.usuarios (usuario, nome, senha_hash, perfil, ativo, criado_em) VALUES ('ci-runtime', 'CI', 'hash-ficticio', 'Consulta', true, now()) RETURNING id")).scalar_one()
+        db.execute(text("INSERT INTO public.sessoes (jti, usuario_id, expira_em) VALUES ('00000000-0000-4000-8000-000000000001', :id, 2000000000)"), {"id": usuario_id})
+        assert db.execute(text("DELETE FROM public.sessoes WHERE usuario_id=:id"), {"id": usuario_id}).rowcount == 1
         with pytest.raises(DBAPIError):
             with db.begin_nested():
                 db.execute(text("ALTER TABLE public.usuarios ADD COLUMN teste_indevido integer"))
