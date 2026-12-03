@@ -10,7 +10,10 @@ load_dotenv(RAIZ_PROJETO / ".env")
 
 VERSAO_API = "2.9.0"
 
-DATABASE_URL = normalizar_url_banco(os.getenv("DATABASE_URL", "sqlite:///./logiflow.db"))
+DATABASE_URL = normalizar_url_banco(
+    os.getenv("DATABASE_URL", "sqlite:///./logiflow.db"),
+    exigir_tls_verificado=bool(os.getenv("RENDER")),
+)
 if os.getenv("RENDER") and not DATABASE_URL.startswith("postgresql+psycopg://"):
     raise RuntimeError("No Render, configure DATABASE_URL com a conexão PostgreSQL do Supabase.")
 if DATABASE_URL.startswith("sqlite:///./"):
