@@ -4,7 +4,7 @@ import pytest
 from app.config import JWT_ALGORITHM, JWT_SECRET_KEY
 
 
-@pytest.mark.parametrize("claim", ["exp", "iat", "sub", "sv"])
+@pytest.mark.parametrize("claim", ["exp", "iat", "sub", "sv", "jti"])
 def test_token_sem_claim_obrigatoria(client, admin, claim):
     token = admin["Authorization"].split(" ", 1)[1]
     payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
