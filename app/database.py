@@ -17,7 +17,7 @@ if USANDO_SQLITE:
     )
 else:
     engine = create_engine(
-        DATABASE_URL, pool_pre_ping=True, pool_size=3, max_overflow=2,
+        DATABASE_URL, pool_pre_ping=True, pool_size=3, max_overflow=2, hide_parameters=True,
         pool_timeout=15, pool_recycle=300, connect_args={"connect_timeout": 10},
     )
 
