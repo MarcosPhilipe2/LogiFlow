@@ -34,7 +34,9 @@ def test_rls_e_grants(pg):
 def test_runtime_sem_ddl_e_com_acesso_a_dados(pg):
     arquivo = Path(__file__).resolve().parents[1] / "scripts" / "permissoes_runtime.sql"
     with pg.connect().execution_options(isolation_level="AUTOCOMMIT") as db:
-        db.exec_driver_sql(arquivo.read_text(encoding="utf-8"))
+        # SQL estático: não enviar parâmetros ao Psycopg, preservando %I e %s do PL/pgSQL.
+        with db.connection.driver_connection.cursor() as cursor:
+            cursor.execute(arquivo.read_text(encoding="utf-8"), prepare=False)
     with pg.begin() as db:
         db.execute(text("SET LOCAL ROLE logiflow_runtime"))
         assert db.execute(text("SELECT count(*) FROM public.usuarios")).scalar_one() >= 0
