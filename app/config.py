@@ -8,7 +8,7 @@ RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 
 load_dotenv(RAIZ_PROJETO / ".env")
 
-VERSAO_API = "2.9.0"
+VERSAO_API = "3.0.0rc1"
 PRODUCAO = bool(os.getenv("RENDER"))
 DOCS_ATIVAS = not PRODUCAO and os.getenv("LOGIFLOW_DOCS", "0") == "1"
 
