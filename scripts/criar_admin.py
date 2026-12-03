@@ -7,6 +7,7 @@ import os
 from getpass import getpass
 
 from app.database import SessionLocal
+from app.senhas import validar_nova_senha
 from app.enums.perfil_usuario import PerfilUsuario
 from app.models.usuario import Usuario
 from app.services.auth import gerar_hash_senha, normalizar_usuario
@@ -30,7 +31,7 @@ def ler_dados() -> tuple[str, str, str, str]:
     print("\n=== Primeiro Administrador LogiFlow ===\n")
     usuario = normalizar_usuario(input("Usuário: "))
     nome = input("Nome completo: ").strip()
-    senha = getpass("Senha (mínimo de 8 caracteres; não aparece ao digitar): ")
+    senha = getpass("Senha (mínimo de 12 caracteres; não aparece ao digitar): ")
     confirmar = getpass("Confirme a senha: ")
     return usuario, nome, senha, confirmar
 
@@ -52,8 +53,10 @@ def criar_administrador() -> bool:
         if not 2 <= len(nome) <= 150:
             print("\nErro: informe um nome válido.")
             return False
-        if not 8 <= len(senha) <= 128:
-            print("\nErro: a senha precisa ter entre 8 e 128 caracteres.")
+        try:
+            validar_nova_senha(senha)
+        except ValueError as erro:
+            print(f"\nErro: {erro}")
             return False
         if senha != confirmar:
             print("\nErro: as senhas não coincidem.")
