@@ -37,3 +37,8 @@ def test_banco_indisponivel_responde_503_sem_expor_detalhes(client, tmp_path, ad
     assert resposta.status_code == 503
     assert resposta.json()["status"] == "erro"
     assert "detalhes" not in resposta.json()
+
+
+def test_versao_release_candidate(client):
+    assert app.version == "3.0.0rc1"
+    assert client.get("/").json()["versao"] == "3.0.0rc1"
