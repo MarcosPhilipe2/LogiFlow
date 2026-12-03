@@ -220,3 +220,9 @@ O workflow `.github/workflows/devsecops.yml` roda em pushes da branch de seguran
 O ZAP não cobre fluxos autenticados e não substitui testes de navegador. O banco SQLite e as credenciais são exclusivos do runner e descartados ao final. Não use a URL do Render como alvo. Não há exceções de CVE configuradas; achados devem ser revisados e corrigidos ou formalmente aceitos com justificativa.
 
 As versões flutuantes dos scanners e imagens precisam ser fixadas por versão/digest após a validação inicial. Os checks retornam falha no GitHub, mas a obrigatoriedade para merge depende de proteção de branch, que não foi alterada nesta etapa.
+
+### Primeira revisão dos scanners
+
+O Bandit sinalizou B310 no healthcheck e B104 no bind do Uvicorn. O healthcheck agora usa HTTPConnection com host loopback fixo e porta validada, consultando /status (liveness, não prontidão do banco). B104 tem exceção pontual documentada na linha de bind: o container precisa receber conexões do proxy; a publicação da porta é responsabilidade da infraestrutura. Nenhuma regra global foi desativada.
+
+O Trivy detectou inicialmente 54 ocorrências HIGH e nenhuma CRITICAL na base Debian 13.8. O Dockerfile passou a atualizar os pacotes disponíveis durante o build e o CI usa --pull. O gate continua bloqueando HIGH/CRITICAL, inclusive sem correção disponível. A eficácia depende do reteste; não se considera a imagem liberada enquanto houver achados bloqueantes.
