@@ -63,3 +63,25 @@ def test_logs_sem_credenciais(client, login, caplog):
     assert token not in caplog.text
     assert "senha-ficticia-secreta" not in caplog.text
     assert "nome-ficticio" not in caplog.text
+
+
+def test_interface_sem_estilos_inline_e_com_isolamento(client):
+    resposta = client.get("/interface")
+    assert "style-src 'self';" in resposta.headers["content-security-policy"]
+    assert "'unsafe-inline'" not in resposta.headers["content-security-policy"]
+    assert resposta.headers["cross-origin-embedder-policy"] == "require-corp"
+    assert resposta.headers["cross-origin-opener-policy"] == "same-origin"
+    assert resposta.headers["cross-origin-resource-policy"] == "same-origin"
+    js = client.get("/interface/arquivos/app.js").text
+    assert 'style="' not in js
+    assert '<progress class="bar-track"' in js
+
+
+def test_formularios_nao_usam_get(client):
+    import re
+    html = client.get("/interface").text
+    js = client.get("/interface/arquivos/app.js").text
+    formularios = re.findall(r"<form[^>]*>", html + js)
+    assert len(formularios) >= 7
+    assert all('method="post"' in f and 'action="/interface"' in f for f in formularios)
+    assert client.post("/interface", data={"username": "ci", "password": "ficticia"}).status_code == 405
