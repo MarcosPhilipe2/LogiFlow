@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import JWT_ALGORITHM, JWT_EXPIRE_MINUTES, JWT_SECRET_KEY
 from app.database import get_db
+from app.models.sessao import Sessao
 from app.models.usuario import Usuario
 
 password_hash = PasswordHash.recommended()
@@ -53,17 +55,24 @@ def versao_da_senha(usuario: Usuario) -> str:
     return hmac.new(JWT_SECRET_KEY.encode(), usuario.senha_hash.encode(), hashlib.sha256).hexdigest()[:16]
 
 
-def criar_token_acesso(usuario: Usuario) -> str:
+def criar_token_acesso(usuario: Usuario, db: Session) -> str:
     agora = datetime.now(timezone.utc)
+    jti = str(uuid4())
+    expira_em = agora + timedelta(minutes=JWT_EXPIRE_MINUTES)
     payload = {
+        "jti": jti,
         "sub": str(usuario.id),
         "usuario": usuario.usuario,
         "perfil": usuario.perfil,
         "sv": versao_da_senha(usuario),
         "iat": agora,
-        "exp": agora + timedelta(minutes=JWT_EXPIRE_MINUTES),
+        "exp": expira_em,
     }
-    return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    token = jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    db.query(Sessao).filter(Sessao.expira_em <= int(agora.timestamp())).delete(synchronize_session=False)
+    db.add(Sessao(jti=jti, usuario_id=usuario.id, expira_em=int(expira_em.timestamp())))
+    db.commit()
+    return token
 
 
 def obter_usuario_atual(
@@ -76,9 +85,12 @@ def obter_usuario_atual(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "iat", "sub", "sv"]})
+        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "iat", "sub", "sv", "jti"]})
         usuario_id = int(payload["sub"])
         versao_token = str(payload["sv"])
+        jti = payload["jti"]
+        if not isinstance(jti, str) or len(jti) != 36:
+            raise ValueError("Sessão inválida")
     except (InvalidTokenError, KeyError, TypeError, ValueError):
         raise erro
 
@@ -87,4 +99,13 @@ def obter_usuario_atual(
         raise erro
     if not usuario.ativo:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usuário desativado.")
+    sessao = db.get(Sessao, jti)
+    if not sessao or sessao.usuario_id != usuario_id or sessao.expira_em <= int(datetime.now(timezone.utc).timestamp()):
+        raise erro
     return usuario
+
+
+def revogar_sessao(db: Session, token: str, usuario_id: int) -> None:
+    payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "iat", "sub", "sv", "jti"]})
+    db.query(Sessao).filter(Sessao.jti == payload["jti"], Sessao.usuario_id == usuario_id).delete(synchronize_session=False)
+    db.commit()
