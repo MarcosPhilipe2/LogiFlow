@@ -196,7 +196,7 @@ Os testes usam um banco em memória e não tocam no `logiflow.db`.
 
 ## Application Security — 3.0.0 (branch de desenvolvimento)
 
-- CSP restringe scripts à origem da aplicação, sem scripts inline; estilos inline permanecem permitidos para os gráficos existentes. A interface não depende de CDN.
+- CSP restringe scripts à origem da aplicação, sem scripts inline; estilos inline foram removidos da interface; os gráficos usam progress nativo e CSS externo. A interface não depende de CDN.
 - Swagger, ReDoc e OpenAPI ficam desativados por padrão. Para desenvolvimento local, defina LOGIFLOW_DOCS=1 antes de iniciar. Nunca são habilitados no Render. O modo local de documentação permite os recursos CDN do FastAPI e scripts inline somente nas páginas de documentação.
 - /status continua público para health checks; /database/status exige Administrador e não informa o tipo do banco.
 - Respostas da API usam no-store, e os cabeçalhos incluem proteção contra framing, MIME sniffing, referrer e permissões de câmera/microfone/geolocalização. HSTS é habilitado no Render.
@@ -226,3 +226,12 @@ As versões flutuantes dos scanners e imagens precisam ser fixadas por versão/d
 O Bandit sinalizou B310 no healthcheck e B104 no bind do Uvicorn. O healthcheck agora usa HTTPConnection com host loopback fixo e porta validada, consultando /status (liveness, não prontidão do banco). B104 tem exceção pontual documentada na linha de bind: o container precisa receber conexões do proxy; a publicação da porta é responsabilidade da infraestrutura. Nenhuma regra global foi desativada.
 
 O Trivy detectou inicialmente 54 ocorrências HIGH e nenhuma CRITICAL na base Debian 13.8. O Dockerfile passou a atualizar os pacotes disponíveis durante o build e o CI usa --pull. O gate continua bloqueando HIGH/CRITICAL, inclusive sem correção disponível. A eficácia depende do reteste; não se considera a imagem liberada enquanto houver achados bloqueantes.
+
+
+### Reteste final — candidato Alpine
+
+A imagem candidata usa Python 3.12.16 Alpine 3.24, apk upgrade e wheels binárias obrigatórias. Mantém UID 10001, healthcheck e volume. A compatibilidade musl e o scan Trivy devem ser aprovados antes de adotar a imagem. Nenhuma CVE foi ignorada.
+
+O ZAP #11 registrou 63 regras aprovadas, zero falhas e cinco categorias de aviso. Formulários agora declaram POST para /interface (405 sem JavaScript), CSP da interface não permite estilos inline, e COEP/COOP/CORP isolam a origem. No-store é intencional; identificação de autenticação não é prova de falha. O novo teste Playwright verifica login, dashboard, logout e fallback sem JavaScript no container local. Não é pentest autenticado completo.
+
+O resultado anterior dos testes Python #48 foi 142 aprovados e 2 ignorados (executados no job PostgreSQL, ambos aprovados). O Trivy #11 registrou 53 ocorrências HIGH, zero CRITICAL. A liberação continua bloqueada até reteste da imagem candidata e revisão de riscos residuais. Nenhuma alteração de produção.
