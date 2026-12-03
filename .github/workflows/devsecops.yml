@@ -56,12 +56,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Construir imagem local
-        run: docker build -t logiflow-security:ci .
+        run: docker build --pull -t logiflow-security:ci .
       - name: Trivy (vulnerabilidades altas e criticas)
         run: |
           docker save logiflow-security:ci -o "$RUNNER_TEMP/logiflow-ci.tar"
           docker run --rm -v "$RUNNER_TEMP/logiflow-ci.tar:/scan/image.tar:ro" \
-            aquasec/trivy:latest image --input /scan/image.tar --scanners vuln \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /scan/image.tar --scanners vuln \
             --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
 
   zap-baseline:
@@ -72,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Construir imagem local
-        run: docker build -t logiflow-security:ci .
+        run: docker build --pull -t logiflow-security:ci .
       - name: Iniciar aplicacao descartavel
         run: |
           jwt="$(openssl rand -hex 32)"
