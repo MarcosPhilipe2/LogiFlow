@@ -37,7 +37,7 @@ Esta versão inclui o front-end integrado da 2.7.0, Dockerfile, Compose, volume 
 - Listagens paginadas em 25 registros. A busca e a exportação CSV consideram **a página atual**, conforme indicado na tela; os filtros de status e vínculo abrangem todo o banco.
 - CSV com separador ponto e vírgula e UTF-8, compatível com Excel. Esta versão não exporta XLSX.
 - A interface não depende de fontes, bibliotecas ou CDNs externas. A instalação inicial das dependências Python segue as opções já disponíveis no BAT.
-- Sessão mantida na aba com `sessionStorage`; ao expirar, entre novamente. Atualize a tela pelo botão Atualizar para ver alterações feitas por outra pessoa.
+- Token mantido apenas na memória da página; ao recarregar ou expirar, entre novamente. Novas senhas devem ter 12 a 128 caracteres e não podem estar na lista local de senhas previsíveis. Atualize a tela pelo botão Atualizar para ver alterações feitas por outra pessoa.
 
 Para acesso pela rede, defina `LOGIFLOW_HOST=0.0.0.0` no BAT e use `http://IP-DO-SERVIDOR:8000/interface`. A documentação da API permanece em `/docs`, e o endpoint `/` foi preservado.
 
