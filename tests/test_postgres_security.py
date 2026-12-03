@@ -1,0 +1,42 @@
+"""Integração exclusiva com PostgreSQL descartável do CI."""
+import os
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
+
+
+@pytest.fixture
+def pg():
+    url = os.getenv("LOGIFLOW_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("PostgreSQL isolado não configurado")
+    engine = create_engine(url)
+    yield engine
+    engine.dispose()
+
+
+def test_rls_e_grants(pg):
+    tabelas = ("usuarios", "pedidos", "cargas", "historico_status", "sessoes", "alembic_version")
+    with pg.connect() as db:
+        for tabela in tabelas:
+            assert db.execute(text("SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass(:t)"), {"t": "public." + tabela}).scalar_one()
+            for papel in ("anon", "authenticated", "service_role"):
+                for privilegio in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
+                    assert not db.execute(text("SELECT has_table_privilege(:r, :t, :p)"), {"r": papel, "t": "public." + tabela, "p": privilegio}).scalar_one()
+
+
+def test_runtime_sem_ddl_e_com_acesso_a_dados(pg):
+    arquivo = Path(__file__).resolve().parents[1] / "scripts" / "permissoes_runtime.sql"
+    with pg.connect().execution_options(isolation_level="AUTOCOMMIT") as db:
+        db.exec_driver_sql(arquivo.read_text(encoding="utf-8"))
+    with pg.begin() as db:
+        db.execute(text("SET LOCAL ROLE logiflow_runtime"))
+        assert db.execute(text("SELECT count(*) FROM public.usuarios")).scalar_one() >= 0
+        assert db.execute(text("SELECT count(*) FROM public.sessoes")).scalar_one() >= 0
+        assert db.execute(text("SELECT count(*) FROM public.alembic_version")).scalar_one() == 1
+        assert not db.execute(text("SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user")).scalar_one()
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("ALTER TABLE public.usuarios ADD COLUMN teste_indevido integer"))
