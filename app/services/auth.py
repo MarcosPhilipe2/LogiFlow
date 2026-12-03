@@ -76,7 +76,7 @@ def obter_usuario_atual(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "iat", "sub", "sv"]})
         usuario_id = int(payload["sub"])
         versao_token = str(payload["sv"])
     except (InvalidTokenError, KeyError, TypeError, ValueError):
