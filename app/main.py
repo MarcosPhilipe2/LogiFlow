@@ -68,7 +68,7 @@ async def responder_regra_de_negocio(request: Request, erro: RegraNegocioError) 
 @app.exception_handler(IntegrityError)
 async def responder_violacao_de_integridade(request: Request, erro: IntegrityError) -> JSONResponse:
     # Rede de segurança: as rotas já checam duplicidade antes; isto cobre corridas entre requisições.
-    logger.warning("Violação de integridade no banco: %s", erro.orig)
+    logger.warning("Violação de integridade no banco.")
     return JSONResponse(
         status_code=status.HTTP_409_CONFLICT,
         content={"detail": "A operação conflita com dados já cadastrados."},
@@ -90,7 +90,7 @@ def verificar_banco(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
     except SQLAlchemyError:
-        logger.exception("Falha ao conectar ao banco de dados.")
+        logger.error("Falha ao conectar ao banco de dados.")
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"status": "erro", "mensagem": "Não foi possível conectar ao banco."},
