@@ -87,7 +87,17 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Instalar navegador para regressao
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Testar login, dashboard, logout e fallback sem JavaScript
+        run: |
+          senha="$(docker exec logiflow-ci printenv LOGIFLOW_ADMIN_SENHA)"
+          echo "::add-mask::$senha"
+          LOGIFLOW_CI_PASSWORD="$senha" python tests/browser_security_ci.py
       - name: ZAP baseline passivo (somente loopback)
+        if: success() || failure()
         run: |
           docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://127.0.0.1:18080/interface -m 1 -I
