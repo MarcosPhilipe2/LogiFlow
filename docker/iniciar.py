@@ -11,7 +11,19 @@ def preparar() -> None:
     from scripts.preparar import aplicar_migrations
     from scripts.criar_admin import criar_administrador, existe_administrador
 
-    aplicar_migrations()
+    if os.getenv('LOGIFLOW_MIGRATIONS_EXTERNAS') == '1':
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        from alembic.runtime.migration import MigrationContext
+        from app.database import engine
+        config = Config(str(RAIZ / 'alembic.ini'))
+        config.set_main_option('script_location', str(RAIZ / 'alembic'))
+        with engine.connect() as conexao:
+            atual = set(MigrationContext.configure(conexao).get_current_heads())
+        if atual != set(ScriptDirectory.from_config(config).get_heads()):
+            raise RuntimeError('Banco desatualizado: aplique migrations externamente antes de iniciar.')
+    else:
+        aplicar_migrations()
     if not existe_administrador():
         if not os.getenv("LOGIFLOW_ADMIN_USUARIO") or not os.getenv("LOGIFLOW_ADMIN_SENHA"):
             raise RuntimeError(
