@@ -3,6 +3,7 @@ import logging
 from starlette.datastructures import MutableHeaders
 
 logger = logging.getLogger("logiflow.seguranca")
+logger.setLevel(logging.INFO)
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
