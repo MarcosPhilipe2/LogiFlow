@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -47,6 +48,16 @@ app.include_router(usuarios_router)
 app.include_router(pedidos_router, dependencies=[Depends(obter_usuario_atual)])
 app.include_router(cargas_router, dependencies=[Depends(obter_usuario_atual)])
 app.include_router(dashboard_router, dependencies=[Depends(obter_usuario_atual)])
+
+
+@app.exception_handler(RequestValidationError)
+async def responder_validacao(request: Request, erro: RequestValidationError) -> JSONResponse:
+    # Não devolve o valor recebido (pode conter senhas ou outros dados privados).
+    detalhes = [
+        {"loc": list(item["loc"]), "msg": item["msg"], "type": item["type"]}
+        for item in erro.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detalhes})
 
 
 @app.exception_handler(RegraNegocioError)
