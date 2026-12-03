@@ -71,3 +71,25 @@ def test_primeiro_admin_exige_credenciais_sem_input(tmp_path):
     resultado = subprocess.run([sys.executable, '-c', 'from docker.iniciar import preparar; preparar()'], cwd=RAIZ, env=env, capture_output=True, text=True, timeout=30)
     assert resultado.returncode != 0
     assert 'Primeira instalação' in resultado.stderr
+
+
+@pytest.mark.parametrize("status,esperado", [(200, True), (401, False), (503, False)])
+def test_healthcheck_usa_status_publico(monkeypatch, status, esperado):
+    from unittest.mock import Mock
+    from docker import healthcheck
+
+    conexao = Mock()
+    conexao.getresponse.return_value.status = status
+    conectar = Mock(return_value=conexao)
+    monkeypatch.setattr(healthcheck, "HTTPConnection", conectar)
+    monkeypatch.setenv("PORT", "8000")
+    assert healthcheck.verificar() is esperado
+    conectar.assert_called_once_with("127.0.0.1", 8000, timeout=4)
+    conexao.request.assert_called_once_with("GET", "/status")
+    conexao.close.assert_called_once()
+
+
+def test_healthcheck_rejeita_porta_invalida(monkeypatch):
+    from docker import healthcheck
+    monkeypatch.setenv("PORT", "invalida")
+    assert healthcheck.verificar() is False
