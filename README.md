@@ -192,3 +192,14 @@ Os testes usam um banco em memória e não tocam no `logiflow.db`.
 - O SQLite atende bem uma operação de porte pequeno ou médio num único servidor. Para muitos acessos
   simultâneos de gravação, o caminho é o PostgreSQL: instale o driver (`pip install "psycopg[binary]"`)
   e defina `DATABASE_URL=postgresql+psycopg://usuario:senha@servidor/logiflow`.
+
+
+## Application Security — 3.0.0 (branch de desenvolvimento)
+
+- CSP restringe scripts à origem da aplicação, sem scripts inline; estilos inline permanecem permitidos para os gráficos existentes. A interface não depende de CDN.
+- Swagger, ReDoc e OpenAPI ficam desativados por padrão. Para desenvolvimento local, defina LOGIFLOW_DOCS=1 antes de iniciar. Nunca são habilitados no Render. O modo local de documentação permite os recursos CDN do FastAPI e scripts inline somente nas páginas de documentação.
+- /status continua público para health checks; /database/status exige Administrador e não informa o tipo do banco.
+- Respostas da API usam no-store, e os cabeçalhos incluem proteção contra framing, MIME sniffing, referrer e permissões de câmera/microfone/geolocalização. HSTS é habilitado no Render.
+- Logs de segurança registram eventos e IDs internos, sem tokens, senhas ou corpo da requisição. A retenção e coleta centralizada ainda precisam ser configuradas.
+- Rate limiting continua por processo e IP de conexão, sem confiar em X-Forwarded-For. O número de chaves é limitado a 10 mil por limitador; novas chaves recebem 429 quando o limite é atingido. Limitação distribuída e proxy confiável são etapas futuras.
+- Testes de cabeçalhos não substituem testes de navegador nem auditoria XSS completa.
