@@ -26,3 +26,44 @@ jobs:
           DATABASE_URL: sqlite:///./logiflow_tests_ci.db
           JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
         run: python -m pytest -q
+
+
+  postgres-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: logiflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_ci?sslmode=disable
+      LOGIFLOW_TEST_POSTGRES_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_ci?sslmode=disable
+      JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Simular roles e grants do Supabase
+        run: |
+          python - <<'PY'
+          from app.database import engine
+          with engine.begin() as db:
+              for role in ('anon', 'authenticated', 'service_role'):
+                  db.exec_driver_sql(f'CREATE ROLE {role} NOLOGIN')
+                  db.exec_driver_sql(f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO {role}')
+                  db.exec_driver_sql(f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO {role}')
+          PY
+      - run: python -m alembic upgrade head
+      - run: python -m pytest -q tests/test_postgres_security.py
