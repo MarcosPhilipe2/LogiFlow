@@ -11,6 +11,8 @@ from app.services.auth import (
     gerar_hash_senha,
     obter_usuario_atual,
     verificar_senha,
+    oauth2_scheme,
+    revogar_sessao,
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
@@ -29,7 +31,7 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenResposta(
-        access_token=criar_token_acesso(usuario),
+        access_token=criar_token_acesso(usuario, db),
         token_type="bearer",
     )
 
@@ -53,3 +55,13 @@ def alterar_minha_senha(
     usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
     db.commit()
     return MensagemResposta(mensagem="Senha alterada com sucesso. Faça login novamente com a nova senha.")
+
+
+@router.post("/logout", response_model=MensagemResposta)
+def logout(
+    usuario: Usuario = Depends(obter_usuario_atual),
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+):
+    revogar_sessao(db, token, usuario.id)
+    return MensagemResposta(mensagem="Sessão encerrada com sucesso.")
