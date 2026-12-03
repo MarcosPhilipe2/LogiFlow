@@ -5,7 +5,7 @@ from starlette.datastructures import MutableHeaders
 logger = logging.getLogger("logiflow.seguranca")
 logger.setLevel(logging.INFO)
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; "
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
@@ -36,6 +36,10 @@ class SegurancaHTTP:
                 headers["X-Frame-Options"] = "DENY"
                 headers["Referrer-Policy"] = "no-referrer"
                 headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                if not (self.docs and caminho in {"/docs", "/redoc"}):
+                    headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+                    headers["Cross-Origin-Opener-Policy"] = "same-origin"
+                    headers["Cross-Origin-Resource-Policy"] = "same-origin"
                 if self.producao:
                     headers["Strict-Transport-Security"] = "max-age=31536000"
                 if not caminho.startswith("/interface/arquivos/"):
