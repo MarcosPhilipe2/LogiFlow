@@ -203,3 +203,20 @@ Os testes usam um banco em memória e não tocam no `logiflow.db`.
 - Logs de segurança registram eventos e IDs internos, sem tokens, senhas ou corpo da requisição. A retenção e coleta centralizada ainda precisam ser configuradas.
 - Rate limiting continua por processo e IP de conexão, sem confiar em X-Forwarded-For. O número de chaves é limitado a 10 mil por limitador; novas chaves recebem 429 quando o limite é atingido. Limitação distribuída e proxy confiável são etapas futuras.
 - Testes de cabeçalhos não substituem testes de navegador nem auditoria XSS completa.
+
+
+## DevSecOps — Security Update 3.0.0
+
+O workflow `.github/workflows/devsecops.yml` roda em pushes da branch de segurança e main, PRs para main e acionamento manual. Não publica imagens nem executa deploy. Usa permissões de leitura e não utiliza segredos de produção.
+
+| Verificação | Critério inicial |
+| --- | --- |
+| Bandit | Bloqueia achados de severidade e confiança médias ou altas |
+| pip-audit | Bloqueia vulnerabilidades conhecidas e erros de auditoria das dependências |
+| Gitleaks | Verifica o histórico Git disponível, com saída mascarada |
+| Trivy | Bloqueia vulnerabilidades altas/críticas na imagem Docker local |
+| ZAP baseline | Verifica passivamente a interface pública em container descartável, em loopback; avisos não bloqueiam |
+
+O ZAP não cobre fluxos autenticados e não substitui testes de navegador. O banco SQLite e as credenciais são exclusivos do runner e descartados ao final. Não use a URL do Render como alvo. Não há exceções de CVE configuradas; achados devem ser revisados e corrigidos ou formalmente aceitos com justificativa.
+
+As versões flutuantes dos scanners e imagens precisam ser fixadas por versão/digest após a validação inicial. Os checks retornam falha no GitHub, mas a obrigatoriedade para merge depende de proteção de branch, que não foi alterada nesta etapa.
