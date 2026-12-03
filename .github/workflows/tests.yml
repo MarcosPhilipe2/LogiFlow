@@ -74,3 +74,37 @@ jobs:
           PY
       - run: python -m alembic upgrade head
       - run: python -m pytest -q tests/test_postgres_security.py
+
+
+  migration-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: logiflow_rc_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_rc_ci?sslmode=disable
+      JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Ensaiar upgrade, backup, restore e downgrade
+        env:
+          LOGIFLOW_CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: python tests/migration_rollback_ci.py
