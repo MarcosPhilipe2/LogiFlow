@@ -1,0 +1,93 @@
+name: DevSecOps
+
+on:
+  push:
+    branches: ['security/hardening-v3', main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Instalar scanners
+        run: python -m pip install bandit pip-audit
+      - name: Bandit (medio ou alto)
+        run: python -m bandit -r app scripts docker -ll -ii
+      - name: Auditar dependencias de producao e desenvolvimento
+        if: success() || failure()
+        run: python -m pip_audit -r requirements-dev.txt --strict
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks (historico completo, saida mascarada)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 \
+            git /repo --redact=100 --no-banner
+
+  container-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Construir imagem local
+        run: docker build -t logiflow-security:ci .
+      - name: Trivy (vulnerabilidades altas e criticas)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image --scanners vuln --severity HIGH,CRITICAL \
+            --exit-code 1 --timeout 10m logiflow-security:ci
+
+  zap-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Construir imagem local
+        run: docker build -t logiflow-security:ci .
+      - name: Iniciar aplicacao descartavel
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          senha="$(openssl rand -hex 24)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$senha"
+          docker run -d --name logiflow-ci -p 127.0.0.1:18080:8000 \
+            -e JWT_SECRET_KEY="$jwt" -e LOGIFLOW_ADMIN_USUARIO=ci-admin \
+            -e LOGIFLOW_ADMIN_SENHA="$senha" logiflow-security:ci
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18080/status; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: ZAP baseline passivo (somente loopback)
+        run: |
+          docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:18080/interface -m 1 -I
+      - name: Remover ambiente descartavel
+        if: always()
+        run: docker rm -f -v logiflow-ci || true
