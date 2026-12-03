@@ -44,7 +44,8 @@ def main() -> None:
         raise ValueError("PORT precisa estar entre 1 e 65535.")
     os.execv(sys.executable, [
         sys.executable, "-m", "uvicorn", "app.main:app",
-        "--host", "0.0.0.0", "--port", str(porta), "--workers", "1",
+        # Necessário dentro do container; publicação da porta é controlada pelo Docker/Render.
+        "--host", "0.0.0.0", "--port", str(porta), "--workers", "1",  # nosec B104
         "--no-proxy-headers",
     ])
 
