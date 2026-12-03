@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 @router.post("/login", response_model=TokenResposta)
 def login(
+    response: Response,
     dados: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -30,6 +31,8 @@ def login(
             detail="Usuário ou senha inválidos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     return TokenResposta(
         access_token=criar_token_acesso(usuario, db),
         token_type="bearer",
