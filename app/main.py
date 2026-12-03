@@ -14,6 +14,8 @@ from app import config
 from app.config import VERSAO_API
 from app.database import get_db
 from app.protecao import ProtecaoContraSobrecarga
+from app.seguranca_http import SegurancaHTTP
+from app.services.permissoes import exigir_administrador
 from app.routes.auth import router as auth_router
 from app.routes.cargas import router as cargas_router
 from app.routes.dashboard import router as dashboard_router
@@ -28,6 +30,9 @@ app = FastAPI(
     title="LogiFlow API",
     description="API para gerenciamento de pedidos, cargas e operações logísticas.",
     version=VERSAO_API,
+    docs_url='/docs' if config.DOCS_ATIVAS else None,
+    redoc_url='/redoc' if config.DOCS_ATIVAS else None,
+    openapi_url='/openapi.json' if config.DOCS_ATIVAS else None,
 )
 
 if config.LIMITE_ATIVO:
@@ -41,6 +46,8 @@ if config.LIMITE_ATIVO:
         max_logins_simultaneos=config.LIMITE_LOGINS_SIMULTANEOS,
         max_escritas_na_fila=config.LIMITE_ESCRITAS_NA_FILA,
     )
+
+app.add_middleware(SegurancaHTTP, producao=config.PRODUCAO, docs=config.DOCS_ATIVAS)
 
 # Qualquer usuário autenticado pode ler; as rotas de escrita declaram o perfil exigido.
 app.include_router(auth_router)
@@ -85,7 +92,7 @@ def verificar_status():
     return {"status": "online"}
 
 
-@app.get("/database/status", tags=["Sistema"])
+@app.get("/database/status", tags=["Sistema"], dependencies=[Depends(exigir_administrador)])
 def verificar_banco(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
@@ -97,7 +104,6 @@ def verificar_banco(db: Session = Depends(get_db)):
         )
     return {
         "status": "conectado",
-        "banco": db.get_bind().dialect.name,
         "mensagem": "Conexão com o banco realizada com sucesso.",
     }
 
