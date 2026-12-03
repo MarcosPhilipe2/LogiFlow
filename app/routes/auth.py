@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.services.auth import (
     revogar_sessao,
 )
 
+logger = logging.getLogger("logiflow.seguranca")
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 
@@ -33,8 +35,10 @@ def login(
         )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
+    token = criar_token_acesso(usuario, db)
+    logger.info("login_sucesso usuario_id=%d", usuario.id)
     return TokenResposta(
-        access_token=criar_token_acesso(usuario, db),
+        access_token=token,
         token_type="bearer",
     )
 
@@ -57,6 +61,7 @@ def alterar_minha_senha(
 
     usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
     db.commit()
+    logger.warning("senha_alterada usuario_id=%d", usuario.id)
     return MensagemResposta(mensagem="Senha alterada com sucesso. Faça login novamente com a nova senha.")
 
 
@@ -67,4 +72,5 @@ def logout(
     db: Session = Depends(get_db),
 ):
     revogar_sessao(db, token, usuario.id)
+    logger.info("logout usuario_id=%d", usuario.id)
     return MensagemResposta(mensagem="Sessão encerrada com sucesso.")
