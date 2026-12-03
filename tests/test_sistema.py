@@ -10,13 +10,13 @@ def test_inicio_e_status(client):
     assert client.get("/status").json() == {"status": "online"}
 
 
-def test_banco_conectado(client):
-    resposta = client.get("/database/status")
+def test_banco_conectado(client, admin):
+    resposta = client.get("/database/status", headers=admin)
     assert resposta.status_code == 200
     assert resposta.json()["status"] == "conectado"
 
 
-def test_banco_indisponivel_responde_503_sem_expor_detalhes(client, tmp_path):
+def test_banco_indisponivel_responde_503_sem_expor_detalhes(client, tmp_path, admin):
     engine = create_engine(f"sqlite:///{tmp_path / 'pasta-inexistente' / 'banco.db'}")
     sessao_quebrada = sessionmaker(bind=engine)
 
