@@ -43,8 +43,10 @@ jobs:
           persist-credentials: false
       - name: Gitleaks (historico completo, saida mascarada)
         run: |
-          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 \
-            git /repo --redact=100 --no-banner
+          docker run --rm -v "$PWD:/repo:ro" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            zricethezav/gitleaks:v8.24.3 \
+            git /repo --log-opts="--all" --redact=100 --no-banner
 
   container-security:
     runs-on: ubuntu-latest
@@ -57,9 +59,10 @@ jobs:
         run: docker build -t logiflow-security:ci .
       - name: Trivy (vulnerabilidades altas e criticas)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasec/trivy:latest image --scanners vuln --severity HIGH,CRITICAL \
-            --exit-code 1 --timeout 10m logiflow-security:ci
+          docker save logiflow-security:ci -o "$RUNNER_TEMP/logiflow-ci.tar"
+          docker run --rm -v "$RUNNER_TEMP/logiflow-ci.tar:/scan/image.tar:ro" \
+            aquasec/trivy:latest image --input /scan/image.tar --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
 
   zap-baseline:
     runs-on: ubuntu-latest
