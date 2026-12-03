@@ -3,6 +3,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import get_db
 from app.main import app
+from app.services.permissoes import exigir_administrador
 
 
 def test_inicio_e_status(client):
@@ -27,6 +28,8 @@ def test_banco_indisponivel_responde_503_sem_expor_detalhes(client, tmp_path, ad
         finally:
             db.close()
 
+    # Isola a falha da consulta de saúde, não a consulta de autenticação.
+    app.dependency_overrides[exigir_administrador] = lambda: None
     app.dependency_overrides[get_db] = get_db_quebrado
     resposta = client.get("/database/status")
     engine.dispose()
