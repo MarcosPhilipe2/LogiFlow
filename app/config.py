@@ -9,6 +9,8 @@ RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 load_dotenv(RAIZ_PROJETO / ".env")
 
 VERSAO_API = "2.9.0"
+PRODUCAO = bool(os.getenv("RENDER"))
+DOCS_ATIVAS = not PRODUCAO and os.getenv("LOGIFLOW_DOCS", "0") == "1"
 
 DATABASE_URL = normalizar_url_banco(
     os.getenv("DATABASE_URL", "sqlite:///./logiflow.db"),
