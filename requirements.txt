@@ -1,4 +1,7 @@
 fastapi==0.162.0
+# FastAPI 0.162.0 usa argumentos posicionais em opentelemetry._logs.get_logger.
+# OpenTelemetry 1.46.0 mudou essa assinatura e causa HTTP 500.
+opentelemetry-api==1.45.2
 uvicorn==0.54.0
 httptools==0.9.0
 sqlalchemy==2.1.6
