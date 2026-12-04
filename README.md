@@ -1,8 +1,21 @@
-# LogiFlow 2.9.0 — Render + Supabase
+# LogiFlow | Gestão de pedidos e cargas
 
-**Deploy gratuito: comece pelo [RENDER_SUPABASE.md](RENDER_SUPABASE.md).** Inclui PostgreSQL/Psycopg com SSL, pool reduzido, RLS para acesso direto e Blueprint Render Free com variáveis privadas. Mantém SQLite para uso local.
+O LogiFlow é uma aplicação web para acompanhar pedidos e cargas, do cadastro à finalização. Criei o projeto a partir da minha experiência em logística, onde acompanhar o status de um pedido também significa saber em qual carga ele está e o que aconteceu com ela.
 
-O ZIP não foi publicado automaticamente. Precisamos conectar as contas, configurar DATABASE_URL e validar a execução real. O banco SQLite antigo não é importado automaticamente.
+## O que o sistema faz
+
+- Cadastra pedidos e cargas e vincula os pedidos à expedição.
+- Atualiza automaticamente o status dos pedidos vinculados quando uma carga é finalizada e mantém um histórico das alterações.
+- Exibe indicadores da operação em um dashboard e separa os acessos em três perfis: Administrador, Operação e Consulta.
+
+## Como conhecer o projeto
+
+- [Abrir a aplicação no Render](https://logiflow-jrd2.onrender.com/interface). As telas operacionais exigem login.
+- [Ver uma correção com teste automatizado](https://github.com/MarcosPhilipe2/LogiFlow/pull/1). O PR mostra como corrigi um erro no filtro de datas do dashboard no PostgreSQL e adicionei um teste para evitar que ele voltasse.
+- Para testar com dados fictícios, siga as instruções de instalação local abaixo. No Windows, o `iniciar.bat` oferece a opção de carregar dados de demonstração.
+- Para publicar sua própria instância, consulte o [guia de deploy com Render e Supabase](RENDER_SUPABASE.md).
+
+**Tecnologias:** Python, FastAPI, SQLAlchemy, PostgreSQL (Supabase), HTML, CSS, JavaScript e Docker. Os testes usam pytest e rodam no GitHub Actions.
 
 ---
 
