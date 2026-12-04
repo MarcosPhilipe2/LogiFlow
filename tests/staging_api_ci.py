@@ -29,8 +29,11 @@ def main():
         assert client.get("/pedidos").status_code == 401
         assert client.post(
             "/auth/login",
-            data={"username": "ci-admin", "password": "senha-ficticia-forte-do-ci-123"},
-        ).status_code == 200
+            data={
+                "username": "ci-admin",
+                "password": os.environ["LOGIFLOW_ADMIN_SENHA"] + "-incorreta",
+            },
+        ).status_code == 401
         login = client.post(
             "/auth/login",
             data={"username": "ci-admin", "password": os.environ["LOGIFLOW_ADMIN_SENHA"]},
