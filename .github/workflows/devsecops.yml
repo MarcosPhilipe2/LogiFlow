@@ -43,10 +43,28 @@ jobs:
           persist-credentials: false
       - name: Gitleaks (historico completo, saida mascarada)
         run: |
-          docker run --rm -v "$PWD:/repo:ro" \
+          set +e
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP:/reports" \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
             zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
-            git /repo --log-opts="--all" --redact=100 --no-banner
+            git /repo --log-opts="--all" --redact=100 --no-banner \
+            --report-format json --report-path /reports/logiflow-gitleaks.json
+          status=$?
+          set -e
+          # Exibe somente metadados, sem token, segredo ou trecho da linha.
+          if test -f "$RUNNER_TEMP/logiflow-gitleaks.json"; then
+            python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          arquivo = Path(os.environ["RUNNER_TEMP"]) / "logiflow-gitleaks.json"
+          for achado in json.loads(arquivo.read_text()):
+              print("Gitleaks:", "regra=", achado.get("RuleID"),
+                    "arquivo=", achado.get("File"), "linha=", achado.get("StartLine"),
+                    "commit=", achado.get("Commit"))
+          PY
+          fi
+          exit "$status"
 
   container-security:
     runs-on: ubuntu-latest
