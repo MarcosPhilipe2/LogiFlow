@@ -49,3 +49,64 @@ def test_runtime_sem_ddl_e_com_acesso_a_dados(pg):
         with pytest.raises(DBAPIError):
             with db.begin_nested():
                 db.execute(text("ALTER TABLE public.usuarios ADD COLUMN teste_indevido integer"))
+
+
+
+def test_login_dedicado_sem_privilegios_de_proprietario(pg):
+    """O login da API deve herdar somente as permissões do papel runtime."""
+    from sqlalchemy.engine import make_url
+
+    with pg.begin() as admin:
+        admin.exec_driver_sql(
+            "CREATE ROLE logiflow_ci_login LOGIN PASSWORD 'ci-only-login-password' "
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        )
+        admin.exec_driver_sql("GRANT logiflow_runtime TO logiflow_ci_login")
+
+    url = make_url(os.environ["LOGIFLOW_TEST_POSTGRES_URL"]).set(
+        username="logiflow_ci_login", password="ci-only-login-password"
+    )
+    runtime = create_engine(url)
+    try:
+        with runtime.begin() as db:
+            identidade = db.execute(text("""
+                SELECT current_user, r.rolsuper, r.rolcreatedb,
+                       r.rolcreaterole, r.rolbypassrls
+                FROM pg_roles r WHERE r.rolname = current_user
+            """)).one()
+            assert identidade[0] == "logiflow_ci_login"
+            assert not any(identidade[1:])
+            assert not db.execute(text(
+                "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
+            )).scalar_one()
+            assert db.execute(text(
+                "SELECT count(*) FROM public.usuarios"
+            )).scalar_one() >= 0
+            assert db.execute(text(
+                "SELECT count(*) FROM public.alembic_version"
+            )).scalar_one() == 1
+
+            id_usuario = db.execute(text("""
+                INSERT INTO public.usuarios
+                (usuario, nome, senha_hash, perfil, ativo, criado_em)
+                VALUES ('ci-login-real', 'CI', 'hash-ficticio', 'Consulta', true, now())
+                RETURNING id
+            """)).scalar_one()
+            assert id_usuario > 0
+            db.execute(text(
+                "UPDATE public.usuarios SET nome='CI atualizado' WHERE id=:id"
+            ), {"id": id_usuario})
+
+            # Somente o administrador da aplicação pode excluir usuários.
+            with pytest.raises(DBAPIError):
+                with db.begin_nested():
+                    db.execute(text(
+                        "DELETE FROM public.usuarios WHERE id=:id"
+                    ), {"id": id_usuario})
+            with pytest.raises(DBAPIError):
+                with db.begin_nested():
+                    db.execute(text(
+                        "ALTER TABLE public.usuarios ADD COLUMN invasao integer"
+                    ))
+    finally:
+        runtime.dispose()
