@@ -1,0 +1,15 @@
+# Estende TODAS as regras oficiais do Gitleaks; nenhuma regra de segredo é desabilitada.
+[extend]
+useDefault = true
+
+# Falso positivo comprovado no histórico: senha fictícia de um teste de CI.
+# Exceção estritamente limitada à regra, ao texto literal, ao arquivo e ao commit.
+# Não inclui credenciais de produção, não libera outros achados e não afeta CVEs.
+[[allowlists]]
+description = "Falso positivo histórico de senha de teste 100% fictícia no commit df03fe97"
+targetRules = ["generic-api-key"]
+condition = "AND"
+commits = ["df03fe97e53ba134058eac39a11d2ee623ea3567"]
+paths = ['''^tests/staging_api_ci\.py$''']
+regexTarget = "line"
+regexes = ['''"password": "senha-ficticia-forte-do-ci-123"''']
