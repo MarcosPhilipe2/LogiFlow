@@ -1,5 +1,11 @@
 """Teste funcional da API com PostgreSQL descartável do GitHub Actions."""
 import os
+import sys
+from pathlib import Path
+
+# Ao executar por caminho, o diretório tests/ vira sys.path[0].
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from sqlalchemy.engine import make_url
 
 
