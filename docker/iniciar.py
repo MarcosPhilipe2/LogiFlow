@@ -8,6 +8,13 @@ sys.path.insert(0, str(RAIZ))
 
 
 def preparar() -> None:
+    # Produção nunca pode executar migrations implicitamente durante um deploy.
+    # Falha antes de abrir conexão ou alterar o banco se a preparação externa faltar.
+    if os.getenv("RENDER") and os.getenv("LOGIFLOW_MIGRATIONS_EXTERNAS") != "1":
+        raise RuntimeError(
+            "Release bloqueada: prepare banco, backup e migration externa antes do deploy "
+            "(LOGIFLOW_MIGRATIONS_EXTERNAS=1)."
+        )
     from scripts.preparar import aplicar_migrations
     from scripts.criar_admin import criar_administrador, existe_administrador
 
