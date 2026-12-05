@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from app.services.auth import buscar_usuario_por_login, gerar_hash_senha
 from app.services.erros import RegraNegocioError
 from app.services.permissoes import exigir_administrador
 
+logger = logging.getLogger("logiflow.seguranca")
 router = APIRouter(
     prefix="/usuarios",
     tags=["Usuários"],
@@ -39,6 +41,7 @@ def criar_usuario(dados: UsuarioCriar, db: Session = Depends(get_db)):
     db.add(novo_usuario)
     db.commit()
     db.refresh(novo_usuario)
+    logger.warning("usuario_criado usuario_id=%d", novo_usuario.id)
     return novo_usuario
 
 
@@ -64,6 +67,7 @@ def alterar_perfil_usuario(
         raise RegraNegocioError("O Administrador não pode remover o próprio perfil de Administrador.")
     usuario.perfil = dados.perfil.value
     db.commit()
+    logger.warning("perfil_alterado ator_id=%d alvo_id=%d", administrador.id, usuario.id)
     db.refresh(usuario)
     return usuario
 
@@ -80,6 +84,7 @@ def alterar_status_usuario(
         raise RegraNegocioError("O Administrador não pode desativar a própria conta.")
     usuario.ativo = dados.ativo
     db.commit()
+    logger.warning("status_alterado ator_id=%d alvo_id=%d ativo=%s", administrador.id, usuario.id, usuario.ativo)
     db.refresh(usuario)
     return usuario
 
@@ -93,4 +98,5 @@ def alterar_senha_usuario(
     usuario = usuario_ou_404(db, usuario_id)
     usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
     db.commit()
+    logger.warning("senha_redefinida alvo_id=%d", usuario.id)
     return MensagemResposta(mensagem=f"Senha do usuário '{usuario.usuario}' alterada com sucesso.")

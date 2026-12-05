@@ -4,7 +4,10 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, 'security/hardening-v3']
+
+permissions:
+  contents: read
 
 jobs:
   pytest:
@@ -12,9 +15,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Obter codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           cache: pip
@@ -26,3 +31,178 @@ jobs:
           DATABASE_URL: sqlite:///./logiflow_tests_ci.db
           JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
         run: python -m pytest -q
+
+
+  postgres-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: logiflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_ci?sslmode=disable
+      LOGIFLOW_TEST_POSTGRES_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_ci?sslmode=disable
+      JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Simular roles e grants do Supabase
+        run: |
+          python - <<'PY'
+          from app.database import engine
+          with engine.begin() as db:
+              for role in ('anon', 'authenticated', 'service_role'):
+                  db.exec_driver_sql(f'CREATE ROLE {role} NOLOGIN')
+                  db.exec_driver_sql(f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO {role}')
+                  db.exec_driver_sql(f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO {role}')
+          PY
+      - run: python -m alembic upgrade head
+      - run: python -m pytest -q tests/test_postgres_security.py
+
+
+  migration-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: logiflow_rc_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_rc_ci?sslmode=disable
+      JWT_SECRET_KEY: chave-de-teste-ci-com-comprimento-suficiente-12345
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Ensaiar upgrade, backup, restore e downgrade
+        env:
+          LOGIFLOW_CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: python tests/migration_rollback_ci.py
+
+  tls-staging:
+    name: Staging gratuito integrado (TLS, Docker, runtime e rollback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Gerar CA e certificado exclusivos do CI
+        run: |
+          mkdir -p "$RUNNER_TEMP/logiflow-tls"
+          cd "$RUNNER_TEMP/logiflow-tls"
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -keyout ca.key -out ca.crt -subj "/CN=LogiFlow CI CA"
+          openssl req -newkey rsa:2048 -noenc -keyout server.key -out server.csr -subj "/CN=logiflow-ci.local"
+          printf 'subjectAltName=DNS:logiflow-ci.local\n' > server.ext
+          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 1 -extfile server.ext
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -keyout ca-invalida.key -out ca-invalida.crt -subj "/CN=LogiFlow CI CA Errada"
+      - name: Iniciar PostgreSQL 17 descartável com TLS
+        run: |
+          docker run -d --name logiflow-pg-tls -p 127.0.0.1:15432:5432 \
+            -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=ci-only-password \
+            -e POSTGRES_DB=logiflow_tls_ci \
+            postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          docker cp "$RUNNER_TEMP/logiflow-tls/server.crt" logiflow-pg-tls:/tmp/server.crt
+          docker cp "$RUNNER_TEMP/logiflow-tls/server.key" logiflow-pg-tls:/tmp/server.key
+          docker exec -u 0 logiflow-pg-tls install -o postgres -g postgres -m 644 /tmp/server.crt /var/lib/postgresql/data/server.crt
+          docker exec -u 0 logiflow-pg-tls install -o postgres -g postgres -m 600 /tmp/server.key /var/lib/postgresql/data/server.key
+          docker exec -i -u 0 logiflow-pg-tls sh -c 'cat >> "$PGDATA/postgresql.conf"' <<'PGCONF'
+          ssl = on
+          ssl_cert_file = 'server.crt'
+          ssl_key_file = 'server.key'
+          PGCONF
+          docker restart logiflow-pg-tls
+          for i in $(seq 1 30); do
+            if docker exec logiflow-pg-tls pg_isready -U postgres -d logiflow_tls_ci; then exit 0; fi
+            sleep 2
+          done
+          docker logs --tail 40 logiflow-pg-tls
+          exit 1
+      - name: Validar TLS positivo e negativo
+        run: python tests/staging_tls_ci.py
+      - name: Construir imagem candidata sem tocar no Render
+        run: docker build --pull -t logiflow-free-staging:ci .
+      - name: Homologar migração, API com runtime restrito, persistência e restore
+        run: python tests/staging_free_e2e_ci.py
+      - name: Remover containers e dados efêmeros
+        if: always()
+        run: |
+          docker rm -f -v logiflow-free-staging-api || true
+          docker rm -f -v logiflow-pg-tls || true
+          rm -rf "$RUNNER_TEMP/logiflow-tls"
+
+
+  postgres-api-staging:
+    name: API completa em PostgreSQL descartável
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: logiflow_api_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@127.0.0.1:5432/logiflow_api_ci?sslmode=disable
+      JWT_SECRET_KEY: chave-ficticia-de-ci-para-testes-staging-12345
+      LOGIFLOW_ADMIN_USUARIO: ci-admin
+      LOGIFLOW_ADMIN_NOME: Administrador de CI
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Gerar senha exclusiva para o banco descartável
+        run: |
+          senha="$(openssl rand -hex 24)"
+          echo "::add-mask::$senha"
+          echo "LOGIFLOW_ADMIN_SENHA=$senha" >> "$GITHUB_ENV"
+      - name: Aplicar migrations no banco isolado
+        run: python -m alembic upgrade head
+      - name: Testar fluxo funcional de API no PostgreSQL
+        run: python tests/staging_api_ci.py

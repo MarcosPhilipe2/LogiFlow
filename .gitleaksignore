@@ -1,0 +1,3 @@
+# Única exceção histórica: senha inventada em teste de CI (sem uso real).
+# Referência exata = commit:arquivo:regra:linha. Nenhum outro achado é ignorado.
+df03fe97e53ba134058eac39a11d2ee623ea3567:tests/staging_api_ci.py:generic-api-key:26

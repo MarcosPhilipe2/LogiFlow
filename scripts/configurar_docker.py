@@ -1,18 +1,20 @@
 """Gera configuração privada para Docker sem instalar dependências Python."""
 import os
 import secrets
+import sys
 from getpass import getpass
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+from app.senhas import validar_nova_senha
 
 
 def criar_configuracao(usuario: str, nome: str, senha: str, confirmar: str) -> str:
     usuario, nome = usuario.strip().lower(), nome.strip()
     if not 3 <= len(usuario) <= 50 or not 2 <= len(nome) <= 150:
         raise ValueError("Login deve ter 3 a 50 caracteres; nome, 2 a 150.")
-    if not 8 <= len(senha) <= 128:
-        raise ValueError("A senha precisa ter de 8 a 128 caracteres.")
+    validar_nova_senha(senha)
     if senha != confirmar:
         raise ValueError("As senhas não coincidem.")
     if any(c in valor for valor in (usuario, nome, senha) for c in '\r\n\0'):
@@ -34,7 +36,7 @@ def main() -> int:
     try:
         conteudo = criar_configuracao(
             input('Login do administrador: '), input('Nome completo: '),
-            getpass('Senha (8 a 128 caracteres): '), getpass('Confirme a senha: '),
+            getpass('Senha (12 a 128 caracteres): '), getpass('Confirme a senha: '),
         )
         descritor = os.open(destino, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descritor, 'w', encoding='utf-8', newline='\n') as arquivo:

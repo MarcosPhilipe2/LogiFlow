@@ -1,0 +1,124 @@
+name: DevSecOps
+
+on:
+  push:
+    branches: ['security/hardening-v3', main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Instalar scanners
+        run: python -m pip install bandit==1.9.4 pip-audit==2.10.1
+      - name: Bandit (medio ou alto)
+        run: python -m bandit -r app scripts docker -ll -ii
+      - name: Auditar dependencias de producao e desenvolvimento
+        if: success() || failure()
+        run: python -m pip_audit -r requirements-dev.txt --strict
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks (historico completo, saida mascarada)
+        run: |
+          set +e
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP:/reports" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
+            git /repo --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo --log-opts="--all" --redact=100 --no-banner \
+            --report-format json --report-path /reports/logiflow-gitleaks.json
+          status=$?
+          set -e
+          # Exibe somente metadados, sem token, segredo ou trecho da linha.
+          if test -f "$RUNNER_TEMP/logiflow-gitleaks.json"; then
+            python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          arquivo = Path(os.environ["RUNNER_TEMP"]) / "logiflow-gitleaks.json"
+          for achado in json.loads(arquivo.read_text()):
+              print("Gitleaks:", "regra=", achado.get("RuleID"),
+                    "arquivo=", achado.get("File"), "linha=", achado.get("StartLine"),
+                    "commit=", achado.get("Commit"))
+          PY
+          fi
+          exit "$status"
+
+  container-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Construir imagem local
+        run: docker build --pull -t logiflow-security:ci .
+      - name: Trivy (vulnerabilidades altas e criticas)
+        run: |
+          docker save logiflow-security:ci -o "$RUNNER_TEMP/logiflow-ci.tar"
+          docker run --rm -v "$RUNNER_TEMP/logiflow-ci.tar:/scan/image.tar:ro" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /scan/image.tar --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
+
+  zap-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Construir imagem local
+        run: docker build --pull -t logiflow-security:ci .
+      - name: Iniciar aplicacao descartavel
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          senha="$(openssl rand -hex 24)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$senha"
+          docker run -d --name logiflow-ci -p 127.0.0.1:18080:8000 \
+            -e JWT_SECRET_KEY="$jwt" -e LOGIFLOW_ADMIN_USUARIO=ci-admin \
+            -e LOGIFLOW_ADMIN_SENHA="$senha" logiflow-security:ci
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18080/status; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Instalar navegador para regressao
+        run: |
+          python -m pip install playwright==1.65.3 greenlet==3.5.6
+          python -m playwright install --with-deps chromium
+      - name: Testar login, dashboard, logout e fallback sem JavaScript
+        run: |
+          senha="$(docker exec logiflow-ci printenv LOGIFLOW_ADMIN_SENHA)"
+          echo "::add-mask::$senha"
+          LOGIFLOW_CI_PASSWORD="$senha" python tests/browser_security_ci.py
+      - name: ZAP baseline passivo (somente loopback)
+        if: success() || failure()
+        run: |
+          docker run --rm --network host ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-baseline.py -t http://127.0.0.1:18080/interface -m 1 -I
+      - name: Remover ambiente descartavel
+        if: always()
+        run: docker rm -f -v logiflow-ci || true

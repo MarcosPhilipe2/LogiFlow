@@ -1,0 +1,5 @@
+# Todas as regras oficiais permanecem habilitadas.
+# O único falso positivo histórico é identificado por fingerprint
+# em .gitleaksignore, sem ignorar outros achados nem CVEs.
+[extend]
+useDefault = true

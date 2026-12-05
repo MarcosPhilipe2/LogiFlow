@@ -43,6 +43,7 @@ class LimitadorPorCliente:
     """Token bucket por chave: `rajada` fichas no máximo, repostas a `por_minuto` por minuto."""
 
     INTERVALO_LIMPEZA = 60.0
+    MAX_BALDES = 10000
 
     def __init__(self, por_minuto: int, rajada: int, relogio: Callable[[], float] = time.monotonic):
         self.taxa_por_segundo = por_minuto / 60
@@ -59,6 +60,8 @@ class LimitadorPorCliente:
 
         balde = self.baldes.get(chave)
         if balde is None:
+            if len(self.baldes) >= self.MAX_BALDES:
+                return self.INTERVALO_LIMPEZA
             balde = self.baldes[chave] = _Balde(self.capacidade, agora)
         else:
             balde.fichas = min(self.capacidade, balde.fichas + (agora - balde.atualizado_em) * self.taxa_por_segundo)
@@ -111,7 +114,7 @@ class ProtecaoContraSobrecarga:
 
         cliente = scope.get("client")
         ip = cliente[0] if cliente else "desconhecido"
-        e_login = scope["path"] == ROTA_LOGIN
+        e_login = scope["path"].rstrip("/") == ROTA_LOGIN
         e_escrita = scope["method"] in METODOS_DE_ESCRITA and not e_login
 
         espera = (self.login if e_login else self.geral).consumir(ip)

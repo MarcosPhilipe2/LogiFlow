@@ -50,7 +50,7 @@ Esta versão inclui o front-end integrado da 2.7.0, Dockerfile, Compose, volume 
 - Listagens paginadas em 25 registros. A busca e a exportação CSV consideram **a página atual**, conforme indicado na tela; os filtros de status e vínculo abrangem todo o banco.
 - CSV com separador ponto e vírgula e UTF-8, compatível com Excel. Esta versão não exporta XLSX.
 - A interface não depende de fontes, bibliotecas ou CDNs externas. A instalação inicial das dependências Python segue as opções já disponíveis no BAT.
-- Sessão mantida na aba com `sessionStorage`; ao expirar, entre novamente. Atualize a tela pelo botão Atualizar para ver alterações feitas por outra pessoa.
+- Token mantido apenas na memória da página; ao recarregar ou expirar, entre novamente. Novas senhas devem ter 12 a 128 caracteres e não podem estar na lista local de senhas previsíveis. Atualize a tela pelo botão Atualizar para ver alterações feitas por outra pessoa.
 
 Para acesso pela rede, defina `LOGIFLOW_HOST=0.0.0.0` no BAT e use `http://IP-DO-SERVIDOR:8000/interface`. A documentação da API permanece em `/docs`, e o endpoint `/` foi preservado.
 
@@ -205,3 +205,46 @@ Os testes usam um banco em memória e não tocam no `logiflow.db`.
 - O SQLite atende bem uma operação de porte pequeno ou médio num único servidor. Para muitos acessos
   simultâneos de gravação, o caminho é o PostgreSQL: instale o driver (`pip install "psycopg[binary]"`)
   e defina `DATABASE_URL=postgresql+psycopg://usuario:senha@servidor/logiflow`.
+
+
+## Application Security — 3.0.0 (branch de desenvolvimento)
+
+- CSP restringe scripts à origem da aplicação, sem scripts inline; estilos inline foram removidos da interface; os gráficos usam progress nativo e CSS externo. A interface não depende de CDN.
+- Swagger, ReDoc e OpenAPI ficam desativados por padrão. Para desenvolvimento local, defina LOGIFLOW_DOCS=1 antes de iniciar. Nunca são habilitados no Render. O modo local de documentação permite os recursos CDN do FastAPI e scripts inline somente nas páginas de documentação.
+- /status continua público para health checks; /database/status exige Administrador e não informa o tipo do banco.
+- Respostas da API usam no-store, e os cabeçalhos incluem proteção contra framing, MIME sniffing, referrer e permissões de câmera/microfone/geolocalização. HSTS é habilitado no Render.
+- Logs de segurança registram eventos e IDs internos, sem tokens, senhas ou corpo da requisição. A retenção e coleta centralizada ainda precisam ser configuradas.
+- Rate limiting continua por processo e IP de conexão, sem confiar em X-Forwarded-For. O número de chaves é limitado a 10 mil por limitador; novas chaves recebem 429 quando o limite é atingido. Limitação distribuída e proxy confiável são etapas futuras.
+- Testes de cabeçalhos não substituem testes de navegador nem auditoria XSS completa.
+
+
+## DevSecOps — Security Update 3.0.0
+
+O workflow `.github/workflows/devsecops.yml` roda em pushes da branch de segurança e main, PRs para main e acionamento manual. Não publica imagens nem executa deploy. Usa permissões de leitura e não utiliza segredos de produção.
+
+| Verificação | Critério inicial |
+| --- | --- |
+| Bandit | Bloqueia achados de severidade e confiança médias ou altas |
+| pip-audit | Bloqueia vulnerabilidades conhecidas e erros de auditoria das dependências |
+| Gitleaks | Verifica o histórico Git disponível, com saída mascarada |
+| Trivy | Bloqueia vulnerabilidades altas/críticas na imagem Docker local |
+| ZAP baseline | Verifica passivamente a interface pública em container descartável, em loopback; avisos não bloqueiam |
+
+O ZAP não cobre fluxos autenticados e não substitui testes de navegador. O banco SQLite e as credenciais são exclusivos do runner e descartados ao final. Não use a URL do Render como alvo. Não há exceções de CVE configuradas; achados devem ser revisados e corrigidos ou formalmente aceitos com justificativa.
+
+As versões flutuantes dos scanners e imagens precisam ser fixadas por versão/digest após a validação inicial. Os checks retornam falha no GitHub, mas a obrigatoriedade para merge depende de proteção de branch, que não foi alterada nesta etapa.
+
+### Primeira revisão dos scanners
+
+O Bandit sinalizou B310 no healthcheck e B104 no bind do Uvicorn. O healthcheck agora usa HTTPConnection com host loopback fixo e porta validada, consultando /status (liveness, não prontidão do banco). B104 tem exceção pontual documentada na linha de bind: o container precisa receber conexões do proxy; a publicação da porta é responsabilidade da infraestrutura. Nenhuma regra global foi desativada.
+
+O Trivy detectou inicialmente 54 ocorrências HIGH e nenhuma CRITICAL na base Debian 13.8. O Dockerfile passou a atualizar os pacotes disponíveis durante o build e o CI usa --pull. O gate continua bloqueando HIGH/CRITICAL, inclusive sem correção disponível. A eficácia depende do reteste; não se considera a imagem liberada enquanto houver achados bloqueantes.
+
+
+### Reteste final — candidato Alpine
+
+A imagem candidata usa Python 3.12.16 Alpine 3.24, apk upgrade e wheels binárias obrigatórias. Mantém UID 10001, healthcheck e volume. A compatibilidade musl e o scan Trivy devem ser aprovados antes de adotar a imagem. Nenhuma CVE foi ignorada.
+
+O ZAP #11 registrou 63 regras aprovadas, zero falhas e cinco categorias de aviso. Formulários agora declaram POST para /interface (405 sem JavaScript), CSP da interface não permite estilos inline, e COEP/COOP/CORP isolam a origem. No-store é intencional; identificação de autenticação não é prova de falha. O novo teste Playwright verifica login, dashboard, logout e fallback sem JavaScript no container local. Não é pentest autenticado completo.
+
+O resultado anterior dos testes Python #48 foi 142 aprovados e 2 ignorados (executados no job PostgreSQL, ambos aprovados). O Trivy #11 registrou 53 ocorrências HIGH, zero CRITICAL. A liberação continua bloqueada até reteste da imagem candidata e revisão de riscos residuais. Nenhuma alteração de produção.

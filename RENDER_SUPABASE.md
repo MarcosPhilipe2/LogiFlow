@@ -29,7 +29,7 @@ Publique o CONTEÚDO da pasta `LogiFlow_2.9.0` em seu repositório. O `Dockerfil
 | DATABASE_URL | URI do Session pooler do Supabase |
 | LOGIFLOW_ADMIN_USUARIO | Login inicial escolhido, ex.: marcos |
 | LOGIFLOW_ADMIN_NOME | Nome do administrador |
-| LOGIFLOW_ADMIN_SENHA | Senha inicial de 8 a 128 caracteres |
+| LOGIFLOW_ADMIN_SENHA | Senha inicial de 12 a 128 caracteres |
 
 `JWT_SECRET_KEY` será gerada automaticamente pelo Blueprint. Não a publique. O serviço usa a variável `PORT` fornecida pelo Render e executa migrations antes de abrir a API. Não preencha um comando de build ou de início Python por cima do Dockerfile.
 
@@ -63,3 +63,12 @@ Testes da API e da normalização PostgreSQL executados localmente em SQLite. Se
 https://supabase.com/docs/guides/database/connecting-to-postgres
 https://render.com/docs/docker
 https://render.com/docs/blueprint-spec
+
+
+## Security Update 3.0.0 — preparação obrigatória antes do deploy
+
+- Não publicar até validar o certificado CA do endpoint exato do Session pooler. Configure a URI com sslmode=verify-full e sslrootcert apontando para o certificado CA confiável, disponibilizado como arquivo secreto no Render. Não desative a verificação de hostname. A configuração antiga com sslmode=require será rejeitada no Render.
+- A migration e4b19a62d730 revoga grants de PUBLIC, anon, authenticated e service_role apenas nas tabelas e sequências do LogiFlow. O downgrade não restaura grants antigos; registre os ACLs antes de uma futura implantação autorizada.
+- Para menor privilégio, aplique migrations com a conta proprietária fora do serviço web; execute scripts/permissoes_runtime.sql com essa conta. Provisione separadamente um login sem privilégios administrativos, membro de logiflow_runtime, com senha gerada e armazenada apenas no gerenciador de segredos. Verifique que não herda outros papéis privilegiados e não possui CREATE no schema public. O papel de runtime tem acesso às linhas necessárias à API, não é um papel por usuário final.
+- Valide a conexão do login restrito e configure DATABASE_URL com ela; defina LOGIFLOW_MIGRATIONS_EXTERNAS=1 no Render somente após o banco estar migrado e o administrador inicial existir. O container verifica a revisão Alembic antes de iniciar. Não coloque a credencial proprietária no serviço web.
+- Valide tudo em ambiente isolado antes de qualquer alteração real. O CI usa PostgreSQL descartável com roles simulados; não valida o certificado ou as configurações específicas do Supabase hospedado.
