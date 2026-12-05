@@ -205,9 +205,9 @@ def resposta(caminho, *, metodo="GET", corpo=None, token=None, formulario=False)
     req = Request(BASE + caminho, data=dados, headers=cabecalhos, method=metodo)
     try:
         with urlopen(req, timeout=12) as http:
-            return http.status, dict(http.headers.items()), http.read().decode()
+            return http.status, {k.lower(): v for k, v in http.headers.items()}, http.read().decode()
     except HTTPError as erro:
-        return erro.code, dict(erro.headers.items()), erro.read().decode()
+        return erro.code, {k.lower(): v for k, v in erro.headers.items()}, erro.read().decode()
 
 
 def verificar(caminho, esperado=200, **kwargs):
@@ -232,9 +232,9 @@ def checar_api(senha_admin):
     _, tela = verificar("/interface")
     assert 'method="post"' in tela.lower()
     cabecalhos, _ = verificar("/status")
-    assert cabecalhos.get("Content-Security-Policy")
-    assert cabecalhos.get("Strict-Transport-Security") == "max-age=31536000"
-    assert "no-store" in cabecalhos.get("Cache-Control", "")
+    assert cabecalhos.get("content-security-policy")
+    assert cabecalhos.get("strict-transport-security") == "max-age=31536000"
+    assert "no-store" in cabecalhos.get("cache-control", "")
     verificar("/docs", 404)
     verificar("/database/status", 401)
     verificar("/auth/login", 401, metodo="POST", formulario=True,
