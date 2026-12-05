@@ -93,3 +93,23 @@ def test_healthcheck_rejeita_porta_invalida(monkeypatch):
     from docker import healthcheck
     monkeypatch.setenv("PORT", "invalida")
     assert healthcheck.verificar() is False
+
+
+
+def test_render_bloqueia_migration_automatica_antes_de_conectar(monkeypatch):
+    """Deploy em produção deve falhar fechado sem autorização de migration externa."""
+    from docker.iniciar import preparar
+
+    monkeypatch.setenv("RENDER", "1")
+    monkeypatch.delenv("LOGIFLOW_MIGRATIONS_EXTERNAS", raising=False)
+    with pytest.raises(RuntimeError, match="Release bloqueada"):
+        preparar()
+
+
+def test_render_bloqueia_migration_externa_desativada(monkeypatch):
+    from docker.iniciar import preparar
+
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("LOGIFLOW_MIGRATIONS_EXTERNAS", "0")
+    with pytest.raises(RuntimeError, match="LOGIFLOW_MIGRATIONS_EXTERNAS=1"):
+        preparar()
