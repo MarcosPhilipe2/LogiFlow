@@ -110,9 +110,9 @@ jobs:
         run: python tests/migration_rollback_ci.py
 
   tls-staging:
-    name: TLS PostgreSQL verify-full (ambiente descartável)
+    name: Staging gratuito integrado (TLS, Docker, runtime e rollback)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -154,9 +154,17 @@ jobs:
           exit 1
       - name: Validar TLS positivo e negativo
         run: python tests/staging_tls_ci.py
-      - name: Limpar banco de staging descartável
+      - name: Construir imagem candidata sem tocar no Render
+        run: docker build --pull -t logiflow-free-staging:ci .
+      - name: Homologar migração, API com runtime restrito, persistência e restore
+        run: python tests/staging_free_e2e_ci.py
+      - name: Remover containers e dados efêmeros
         if: always()
-        run: docker rm -f -v logiflow-pg-tls || true
+        run: |
+          docker rm -f -v logiflow-free-staging-api || true
+          docker rm -f -v logiflow-pg-tls || true
+          rm -rf "$RUNNER_TEMP/logiflow-tls"
+
 
   postgres-api-staging:
     name: API completa em PostgreSQL descartável
